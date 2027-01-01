@@ -95,6 +95,7 @@ install_custom_feed() {
         luci-app-passwall
         oaf open-app-filter luci-app-oaf lucky luci-app-lucky luci-app-easytier
         luci-app-emmc-health luci-app-airoha-npu luci-app-usteer-plus
+        luci-app-pushbot
     )
     local custom_feed_sources=()
     local missing_feed_dirs=()
@@ -159,6 +160,11 @@ install_custom_feed() {
     fi
 
     if ! sync_repo_root_package_to_feed_dir "https://github.com/ZqinKing/luci-app-usteer-plus.git" "" "$custom_feed_dir" "ZqinKing/luci-app-usteer-plus" "luci-app-usteer-plus"; then
+        rm -rf "$custom_feed_dir"
+        return 1
+    fi
+
+    if ! sync_repo_root_package_to_feed_dir "https://github.com/zzsj0928/luci-app-pushbot.git" "" "$custom_feed_dir" "zzsj0928/luci-app-pushbot" "luci-app-pushbot"; then
         rm -rf "$custom_feed_dir"
         return 1
     fi
