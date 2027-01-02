@@ -237,7 +237,7 @@ fi
 BUILD_ROOT="$BUILD_DIR"
 [[ "$BUILD_ROOT" == /* ]] || BUILD_ROOT="$REPO_ROOT/$BUILD_ROOT"
 
-"$BASE_PATH/update.sh" "$REPO_URL" "$REPO_BRANCH" "$BUILD_ROOT" "$
+"$BASE_PATH/update.sh" "$REPO_URL" "$REPO_BRANCH" "$BUILD_ROOT" "$COMMIT_HASH"
 
 # --- 尝试从 openwrt/packages 历史中拉取较早的 net/zerotier（失败则保留当前 feed 不中断构建） ---
 ZT_FEED_DIR="$BUILD_ROOT/feeds/packages/net/zerotier"
