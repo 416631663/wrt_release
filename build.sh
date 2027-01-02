@@ -237,27 +237,32 @@ fi
 BUILD_ROOT="$BUILD_DIR"
 [[ "$BUILD_ROOT" == /* ]] || BUILD_ROOT="$REPO_ROOT/$BUILD_ROOT"
 
-"$BASE_PATH/update.sh" "$REPO_URL" "$REPO_BRANCH" "$BUILD_ROOT" "$COMMIT_HASH"
+"$BASE_PATH/update.sh" "$REPO_URL" "$REPO_BRANCH" "$BUILD_ROOT" "$
 
-# --- 锁定 ZeroTier 为 1.12.x（按需替换为具体 tag 或 commit） ---
-ZT_REF="1.12.2"
+# --- 尝试从 openwrt/packages 历史中拉取较早的 net/zerotier（失败则保留当前 feed 不中断构建） ---
 ZT_FEED_DIR="$BUILD_ROOT/feeds/packages/net/zerotier"
 ZT_PKG_LINK="$BUILD_ROOT/package/feeds/packages/zerotier"
 ZT_TMP="/tmp/zt_old_pkg"
 
 rm -rf "$ZT_TMP"
-git clone --depth 1 --filter=blob:none --sparse -b "$ZT_REF" https://github.com/openwrt/packages.git "$ZT_TMP" 2>/dev/null \
-    || { git clone --filter=blob:none --sparse https://github.com/openwrt/packages.git "$ZT_TMP" && git -C "$ZT_TMP" checkout "$ZT_REF"; }
-git -C "$ZT_TMP" sparse-checkout set net/zerotier
+if git clone --filter=blob:none --no-checkout --depth 80 https://github.com/openwrt/packages.git "$ZT_TMP" 2>/dev/null; then
+    ZT_COMMIT=$(git -C "$ZT_TMP" log --grep="zerotier" -n 5 --format="%H" -- net/zerotier 2>/dev/null | tail -n 1)
+    if [[ -n "$ZT_COMMIT" ]]; then
+        git -C "$ZT_TMP" sparse-checkout init --cone
+        git -C "$ZT_TMP" sparse-checkout set net/zerotier
+        git -C "$ZT_TMP" checkout "$ZT_COMMIT" -- net/zerotier 2>/dev/null || true
+    fi
+fi
 
-if [[ -d "$ZT_TMP/net/zerotier" ]]; then
+if [[ -d "$ZT_TMP/net/zerotier" ]] && grep -q "PKG_VERSION" "$ZT_TMP/net/zerotier/Makefile"; then
     rm -rf "$ZT_FEED_DIR" "$ZT_PKG_LINK"
     mkdir -p "$(dirname "$ZT_FEED_DIR")"
     cp -r "$ZT_TMP/net/zerotier" "$ZT_FEED_DIR"
     (cd "$BUILD_ROOT" && ./scripts/feeds install -f zerotier)
     rm -rf "$BUILD_ROOT/build_dir"/target-*/zerotier-* "$BUILD_ROOT/bin/packages"/*/packages/zerotier*
+    grep -E "^PKG_(VERSION|RELEASE|HASH):=" "$ZT_FEED_DIR/Makefile" || true
 else
-    echo "Warning: net/zerotier not found at ref $ZT_REF, keeping upstream feed." >&2
+    echo "Warning: 无法自动匹配目标老版 zerotier 包，保留当前 feed 版本继续编译。" >&2
 fi
 rm -rf "$ZT_TMP"
 
