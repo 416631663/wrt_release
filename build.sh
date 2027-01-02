@@ -238,33 +238,22 @@ BUILD_ROOT="$BUILD_DIR"
 [[ "$BUILD_ROOT" == /* ]] || BUILD_ROOT="$REPO_ROOT/$BUILD_ROOT"
 
 "$BASE_PATH/update.sh" "$REPO_URL" "$REPO_BRANCH" "$BUILD_ROOT" "$COMMIT_HASH"
-
-# --- 尝试从 openwrt/packages 历史中拉取较早的 net/zerotier（失败则保留当前 feed 不中断构建） ---
-ZT_FEED_DIR="$BUILD_ROOT/feeds/packages/net/zerotier"
-ZT_PKG_LINK="$BUILD_ROOT/package/feeds/packages/zerotier"
-ZT_TMP="/tmp/zt_old_pkg"
-
-rm -rf "$ZT_TMP"
-if git clone --filter=blob:none --no-checkout --depth 80 https://github.com/openwrt/packages.git "$ZT_TMP" 2>/dev/null; then
-    ZT_COMMIT=$(git -C "$ZT_TMP" log --grep="zerotier" -n 5 --format="%H" -- net/zerotier 2>/dev/null | tail -n 1)
-    if [[ -n "$ZT_COMMIT" ]]; then
-        git -C "$ZT_TMP" sparse-checkout init --cone
-        git -C "$ZT_TMP" sparse-checkout set net/zerotier
-        git -C "$ZT_TMP" checkout "$ZT_COMMIT" -- net/zerotier 2>/dev/null || true
+#zero低版本测试
+ZT_MF="$BUILD_ROOT/feeds/packages/net/zerotier/Makefile"
+ZT_VER="1.14.2"
+ZT_DL="$BUILD_ROOT/dl/ZeroTierOne-${ZT_VER}.tar.gz"
+if [[ -f "$ZT_MF" ]]; then
+    mkdir -p "$BUILD_ROOT/dl"
+    if curl -fsSL "https://codeload.github.com/zerotier/ZeroTierOne/tar.gz/refs/tags/${ZT_VER}" -o "$ZT_DL"; then
+        ZT_HASH=$(sha256sum "$ZT_DL" | awk '{print $1}')
+        sed -i -E "s/^(PKG_VERSION[[:space:]]*[:?]?=).*/\1${ZT_VER}/; s/^(PKG_HASH[[:space:]]*[:?]?=).*/\1${ZT_HASH}/" "$ZT_MF"
+        rm -rf "$BUILD_ROOT/feeds/packages/net/zerotier/patches"
+        (cd "$BUILD_ROOT" && ./scripts/feeds install -f zerotier)
+        rm -rf "$BUILD_ROOT/build_dir"/target-*/zerotier-*
+    else
+        echo "Warning: 1.14.2 源码下载失败，保留当前 zerotier feed 继续编译。" >&2
     fi
 fi
-
-if [[ -d "$ZT_TMP/net/zerotier" ]] && grep -q "PKG_VERSION" "$ZT_TMP/net/zerotier/Makefile"; then
-    rm -rf "$ZT_FEED_DIR" "$ZT_PKG_LINK"
-    mkdir -p "$(dirname "$ZT_FEED_DIR")"
-    cp -r "$ZT_TMP/net/zerotier" "$ZT_FEED_DIR"
-    (cd "$BUILD_ROOT" && ./scripts/feeds install -f zerotier)
-    rm -rf "$BUILD_ROOT/build_dir"/target-*/zerotier-* "$BUILD_ROOT/bin/packages"/*/packages/zerotier*
-    grep -E "^PKG_(VERSION|RELEASE|HASH):=" "$ZT_FEED_DIR/Makefile" || true
-else
-    echo "Warning: 无法自动匹配目标老版 zerotier 包，保留当前 feed 版本继续编译。" >&2
-fi
-rm -rf "$ZT_TMP"
 
 apply_config
 print_config_fragment_summary
