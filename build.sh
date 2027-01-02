@@ -239,6 +239,28 @@ BUILD_ROOT="$BUILD_DIR"
 
 "$BASE_PATH/update.sh" "$REPO_URL" "$REPO_BRANCH" "$BUILD_ROOT" "$COMMIT_HASH"
 
+# --- 锁定 ZeroTier 为 1.12.x（按需替换为具体 tag 或 commit） ---
+ZT_REF="1.12.2"
+ZT_FEED_DIR="$BUILD_ROOT/feeds/packages/net/zerotier"
+ZT_PKG_LINK="$BUILD_ROOT/package/feeds/packages/zerotier"
+ZT_TMP="/tmp/zt_old_pkg"
+
+rm -rf "$ZT_TMP"
+git clone --depth 1 --filter=blob:none --sparse -b "$ZT_REF" https://github.com/openwrt/packages.git "$ZT_TMP" 2>/dev/null \
+    || { git clone --filter=blob:none --sparse https://github.com/openwrt/packages.git "$ZT_TMP" && git -C "$ZT_TMP" checkout "$ZT_REF"; }
+git -C "$ZT_TMP" sparse-checkout set net/zerotier
+
+if [[ -d "$ZT_TMP/net/zerotier" ]]; then
+    rm -rf "$ZT_FEED_DIR" "$ZT_PKG_LINK"
+    mkdir -p "$(dirname "$ZT_FEED_DIR")"
+    cp -r "$ZT_TMP/net/zerotier" "$ZT_FEED_DIR"
+    (cd "$BUILD_ROOT" && ./scripts/feeds install -f zerotier)
+    rm -rf "$BUILD_ROOT/build_dir"/target-*/zerotier-* "$BUILD_ROOT/bin/packages"/*/packages/zerotier*
+else
+    echo "Warning: net/zerotier not found at ref $ZT_REF, keeping upstream feed." >&2
+fi
+rm -rf "$ZT_TMP"
+
 apply_config
 print_config_fragment_summary
 remove_uhttpd_dependency
